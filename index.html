@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffaf7">
+  <meta name="description" content="Учебная витрина Самоката. Сравните продукты, соберите рецепт и проверьте условия доставки для демонстрационного адреса.">
+  <title>Самокат — продукты и рецепты</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preload" href="assets/rubik-bold.woff" as="font" type="font/woff" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="data.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body id="top">
+  <a href="#catalog" class="skip">Перейти к каталогу</a>
+  <header class="topbar">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top" aria-label="Самокат, на главную"><span class="logo-mark" aria-hidden="true"></span>самокат</a>
+      <nav class="main-nav" aria-label="Основное меню">
+        <a href="#catalog">Каталог</a><a href="#recipes">Рецепты</a><button data-action="help">Помощь</button>
+      </nav>
+      <button class="cart-btn" id="basket-button" data-action="cart"><span data-symbol="bag"></span><span>Корзина</span><span class="basket-count" id="basket-count">0</span></button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="delivery-line" aria-label="Условия доставки для выбранного адреса">
+      <button class="location-link" data-action="address"><span class="location-symbol" data-symbol="pin"></span><span id="address-short"></span><span class="chevron" data-symbol="chevron"></span></button>
+      <span class="delivery-facts" id="delivery-facts"></span>
+      <span class="demo-label">Учебная витрина</span>
+    </div>
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-photo" aria-hidden="true"></div>
+      <div class="hero-copy">
+        <span class="recipe-kicker"><span data-symbol="sun"></span> Рецепт дня</span>
+        <h1 id="hero-title">Сырники<br>с клубникой</h1>
+        <p>Тёплые сырники, спелая клубника и густой йогурт. Соберите продукты одним нажатием.</p>
+        <div class="hero-actions"><button class="dark-btn" data-action="recipe" data-id="syrniki-berries">Собрать завтрак</button><span class="hero-time"><span data-symbol="clock"></span>10 минут</span></div>
+      </div>
+    </section>
+    <section id="catalog" class="section" aria-labelledby="catalog-title">
+      <div class="catalog-heading">
+        <div class="title-line"><h2 id="catalog-title">Каталог</h2><span class="result-count" id="result-count" aria-live="polite"></span></div>
+        <label class="search-box"><span data-symbol="search"></span><input type="search" id="search" placeholder="Найти продукт" aria-label="Поиск товаров"></label>
+      </div>
+      <div id="categories" class="categories" role="group" aria-label="Категории продуктов"></div>
+      <div class="options-line">
+        <button class="filter-btn" id="filter-button" data-action="filters"><span data-symbol="sliders"></span>Фильтры<span id="filter-count"></span></button>
+        <div id="active-tags" class="active-tags"></div>
+        <label class="sort"><span data-symbol="sort"></span><select aria-label="Сортировка товаров" id="order"><option value="default">По умолчанию</option><option value="low">Сначала дешевле</option><option value="high">Сначала дороже</option><option value="unit">По цене за кг или л</option></select><span class="chevron" data-symbol="chevron"></span></label>
+      </div>
+      <div class="products" id="products"></div>
+      <noscript>Для поиска и работы корзины включите JavaScript в браузере.</noscript>
+    </section>
+    <section id="recipes" class="section recipe-section" aria-labelledby="recipes-title">
+      <div class="title-line"><h2 id="recipes-title">Рецепты</h2></div>
+      <p class="section-intro">Выберите блюдо, проверьте замены и добавьте нужные упаковки в корзину.</p>
+      <div id="recipe-list" class="recipe-list"></div>
+    </section>
+  </main>
+  <footer><div class="wrap footer-inner">
+    <div><a class="brand footer-brand" href="#top"><span class="logo-mark" aria-hidden="true"></span>самокат</a><p>Учебный проект. Цены и условия доставки демонстрационные.</p></div>
+    <div class="footer-links"><button data-action="help">Помощь</button><a href="https://samokat.ru/" target="_blank" rel="noopener noreferrer">Оригинальный сайт</a></div>
+  </div></footer>
+  <dialog id="panel" aria-labelledby="dialog-title"><div class="panel-top"><button id="dialog-back" class="back-link" data-action="back" hidden><span data-symbol="back"></span>Назад</button><button class="icon-button close-dialog" data-action="close" aria-label="Закрыть окно"><span data-symbol="close"></span></button></div><div id="panel-content"></div></dialog>
+  <div id="notice" role="status" aria-live="polite"></div>
+</body>
+</html>
