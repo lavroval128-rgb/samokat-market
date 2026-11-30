@@ -1,6 +1,8 @@
 'use strict';
 
 const icons = {
+  heart:'<path d="M20.5 4.9a5.2 5.2 0 0 0-7.4 0L12 6l-1.1-1.1a5.2 5.2 0 0 0-7.4 7.4l1.1 1.1L12 20.6l7.4-7.2 1.1-1.1a5.2 5.2 0 0 0 0-7.4Z"/>',
+  utensils:'<path d="M5 3v6a3 3 0 0 0 6 0V3M8 3v18M17 11h3V3c-3 2-4 5-3 8Zm3 0v10"/>',
   bag:'<path d="M5 8h14l1 12H4L5 8Z"/><path d="M8.5 9V6a3.5 3.5 0 0 1 7 0v3"/>',
   pin:'<path d="M20 10c0 5.6-8 11.4-8 11.4S4 15.6 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/>',
   chevron:'<path d="m6 9 6 6 6-6"/>',back:'<path d="m14.5 5-7 7 7 7"/>',
@@ -39,11 +41,13 @@ function readState() {
       if (itemsById.has(id) && Number.isInteger(qty) && qty>0) cart[id]=Math.min(99,qty);
     }
     const history=Array.isArray(s.history)?s.history.filter(e=>e && Number.isSafeInteger(e.date) && e.date>0 && e.date<8640000000000000 && ['order','support'].includes(e.type) && (e.type==='order'?Number.isSafeInteger(e.total) && e.total>=0:reasons.includes(e.reason))).slice(0,30):[];
-    return {zone:zones.some(z=>z.id===s.zone)?s.zone:zones[0].id,cart,history};
-  } catch { return {zone:zones[0].id,cart:{},history:[]}; }
+    const favorites=Array.isArray(s.favorites)?[...new Set(s.favorites.filter(id=>itemsById.has(id)))]:[];
+    return {zone:zones.some(z=>z.id===s.zone)?s.zone:zones[0].id,cart,history,favorites};
+  } catch { return {zone:zones[0].id,cart:{},history:[],favorites:[]}; }
 }
 let state=readState();
-const filters={category:'all',query:'',sort:'default',sugar:false,lactose:false,stock:false};
+const defaultFilters={scope:'catalog',category:'all',query:'',sort:'default',sugar:false,lactose:false,stock:false,maxPrice:null};
+const filters={...defaultFilters};
 const filterNames={...dietLabels,stock:'Только в наличии'};
 const modal=byId('panel');
 const stack=[];
@@ -63,38 +67,89 @@ function qtyControl(p){
   if(!qty) return button('add',icon('plus'),'add-btn','data-id="'+p.id+'" aria-label="Добавить '+p.name+'" '+(!available(p.id)?'disabled':''));
   return '<div class="stepper">'+button('minus',icon('minus'),'','data-id="'+p.id+'" aria-label="Уменьшить количество товара '+p.name+'"')+'<output aria-label="Количество">'+qty+'</output>'+button('add',icon('plus'),'','data-id="'+p.id+'" aria-label="Увеличить количество товара '+p.name+'" '+(!available(p.id)||qty>=99?'disabled':''))+'</div>';
 }
-function filteredProducts(){
+function filteredProducts() {
   const query=normalize(filters.query);
-  const list=products.filter(p=>(filters.category==='all'||p.cat===filters.category) &&
-    (!query||normalize([p.name,p.brand||'',p.ingredients].join(' ')).includes(query)) &&
-    (!filters.stock||available(p.id)) &&
-    Object.keys(dietLabels).every(tag=>!filters[tag]||p.tags?.includes(tag)));
+  const scope=filters.scope==='favorites'?state.favorites:filters.scope==='breakfast'?breakfastSelection:null;
+  const list=products.filter(p=>{
+    if(scope && !scope.includes(p.id))return false;
+    if(filters.category!=='all' && filters.category!==p.cat)return false;
+    if(filters.maxPrice!==null && p.price>filters.maxPrice)return false;
+    if(filters.stock && !available(p.id))return false;
+    if(query && !normalize([p.name,p.brand||'',p.ingredients].join(' ')).includes(query))return false;
+    return Object.keys(dietLabels).every(tag=>!filters[tag]||p.tags?.includes(tag));
+  });
   if(filters.sort==='unit')list.sort((a,b)=>Number(a.unit==='мл')-Number(b.unit==='мл')||unitValue(a)-unitValue(b));
   if(filters.sort==='low')list.sort((a,b)=>a.price-b.price);
   if(filters.sort==='high')list.sort((a,b)=>b.price-a.price);
   return list;
 }
-function renderProducts(){
-  const list=filteredProducts();
-  byId('result-count').textContent=counted(list.length,'товар','товара','товаров');
-  byId('categories').innerHTML=categories.map(c=>button('category',icon(c.icon)+c.name,'pill','data-id="'+c.id+'" aria-pressed="'+(filters.category===c.id)+'"')).join('');
-  byId('filter-count').textContent=activeFilters().length||'';
-  byId('active-tags').innerHTML=activeFilters().map(id=>button('remove-filter',filterNames[id]+' ×','active-tag','data-id="'+id+'" aria-label="Снять фильтр '+filterNames[id]+'"')).join('');
-  const sample=list.map(p=>'<article class="product-card">'+
-    button('product','<img src="assets/'+p.id+'.webp" alt="" loading="lazy" width="362" height="362">'+(!available(p.id)?'<span class="unavailable">Недоступно</span>':''),'product-cover','data-id="'+p.id+'" aria-label="Открыть товар '+p.name+'"')+
-    '<div class="product-info"><div class="price-line"><strong class="item-price">'+money(p.price)+'</strong>'+qtyControl(p)+'</div>'+
-    button('product',p.name,'product-title','data-id="'+p.id+'"')+'<div class="unit-line">'+packageSize(p)+' · '+unitPrice(p)+'</div></div></article>').join('');
-  const empty='<div class="empty"><strong>Товары не найдены</strong><p>Измените запрос или снимите фильтры.</p>'+button('reset','Сбросить поиск и фильтры')+'</div>';
-  byId('products').innerHTML=(filters.sort==='unit' && list.length?'<p class="small-note" style="grid-column:1/-1">Сначала товары с ценой за килограмм, затем за литр. В каждой группе цена растёт.</p>':'')+(sample||empty);
+const isFavorite = id => state.favorites.includes(id);
+function favoriteButton(p,detail=false) {
+  const saved=isFavorite(p.id);
+  const name=(saved?'Убрать из избранного: ':'В избранное: ')+p.name;
+  return button('favorite',icon('heart')+(detail?(saved?'В избранном':'В избранное'):''),
+    detail?'ghost-btn detail-favorite':'favorite-btn',
+    'data-id="'+p.id+'" aria-label="'+name+'" aria-pressed="'+saved+'"');
 }
-function renderHome(){
+function productCard(p) {
+  const soldOut=!available(p.id);
+  const photoStyle=p.photoColor?' style="--photo-bg:'+p.photoColor+'"':'';
+  return '<article class="product-card"'+photoStyle+'>'+
+    button('product','<img src="assets/'+p.id+'.webp" alt="" loading="lazy" width="360" height="360">'+
+      (soldOut?'<span class="unavailable">Недоступно</span>':''),'product-cover',
+      'data-id="'+p.id+'" aria-label="Открыть товар '+p.name+'"')+favoriteButton(p)+
+    '<div class="product-info">'+button('product',p.name,'product-title','data-id="'+p.id+'"')+
+    '<div class="unit-line">'+packageSize(p)+' · '+unitPrice(p)+'</div><div class="price-line"><strong class="item-price">'+
+    money(p.price)+'</strong>'+qtyControl(p)+'</div></div></article>';
+}
+function renderCategories() {
+  byId('categories').innerHTML=categories.map(c=>{
+    const active=filters.category===c.id && filters.scope==='catalog';
+    const image=c.image?'<img src="assets/'+c.image+'.webp" alt="" width="90" height="72">':icon('grid');
+    return button('category','<span>'+c.name+'</span>'+image,'category-tile '+(c.id==='all'?'all':''),
+      'data-id="'+c.id+'" aria-pressed="'+active+'" '+(c.color?'style="--category-color:'+c.color+'"':''));
+  }).join('');
+}
+function renderProducts() {
+  const list=filteredProducts();
+  const labels={catalog:'Каталог продуктов',favorites:'Избранное',breakfast:'Всё для завтрака'};
+  const cat=categories.find(c=>c.id===filters.category);
+  byId('catalog-title').textContent=filters.query?'Результаты поиска':filters.scope==='catalog' && cat.id!=='all'?cat.name:labels[filters.scope];
+  byId('result-count').textContent=counted(list.length,'товар','товара','товаров');
+  renderCategories();
+  const enabled=activeFilters();
+  byId('filter-count').textContent=(enabled.length+Number(filters.maxPrice!==null))||'';
+  byId('budget-short').setAttribute('aria-pressed',String(filters.maxPrice===150));
+  const tags=enabled.map(id=>button('remove-filter',filterNames[id]+' ×','active-tag','data-id="'+id+'" aria-label="Снять фильтр '+filterNames[id]+'"'));
+  if(filters.maxPrice!==null && filters.maxPrice!==150)tags.push(button('remove-filter','До '+money(filters.maxPrice)+' ×','active-tag','data-id="maxPrice" aria-label="Снять ограничение по цене"'));
+  if(filters.scope!=='catalog')tags.unshift(button('all-catalog','Весь каталог','return-catalog'));
+  byId('active-tags').innerHTML=tags.join('');
+  let empty='<strong>Товары не найдены</strong><p>Попробуйте другой запрос или снимите фильтры.</p>'+button('reset','Сбросить поиск и фильтры');
+  if(filters.scope==='favorites' && !state.favorites.length){
+    empty='<strong>Здесь появятся любимые продукты</strong><p>Нажмите сердечко на карточке товара, чтобы сохранить его.</p>'+button('all-catalog','Выбрать продукты','primary-btn');
+  }
+  const note=filters.sort==='unit' && list.length?'<p class="small-note" style="grid-column:1/-1">По возрастанию цены внутри каждой группы: сначала за кг, затем за л.</p>':'';
+  byId('products').innerHTML=note+(list.length?list.map(productCard).join(''):'<div class="empty">'+empty+'</div>');
+  document.querySelectorAll('[data-action="show-favorites"]').forEach(el=>el.setAttribute('aria-pressed',String(filters.scope==='favorites')));
+}
+function renderHome() {
   const z=activeZone();
   byId('address-short').textContent=z.address;
   byId('delivery-facts').innerHTML=z.time?'<span>'+z.time+'</span><span>Доставка '+money(z.fee)+'</span><span>Заказ от '+money(z.minimum)+'</span>':'<span class="bad">Вне зоны доставки</span>';
-  byId('basket-count').textContent=Object.values(state.cart).reduce((n,q)=>n+q,0);
+  const total=subtotal();
+  byId('cart-value').textContent=money(total);
+  byId('mobile-basket').textContent=total?money(total):'Корзина';
+  const qty=Object.values(state.cart).reduce((sum,n)=>sum+n,0);
+  document.querySelectorAll('[data-action="cart"]').forEach(el=>{
+    if(el.closest('.header-actions,.mobile-tabs'))el.setAttribute('aria-label','Корзина, '+counted(qty,'товар','товара','товаров')+', '+money(total));
+  });
+  byId('favorite-count').hidden=!state.favorites.length;
+  byId('favorite-count').textContent=state.favorites.length;
   renderProducts();
 }
-byId('recipe-list').innerHTML=recipes.map(r=>button('recipe','<img src="assets/'+r.image+'.webp" loading="lazy" alt="" width="600" height="330"><strong>'+r.title+'</strong><small>'+r.time+' · '+r.portions+'</small>','recipe-card','data-id="'+r.id+'"')).join('');
+byId('recipe-list').innerHTML=recipes.map(r=>button('recipe',
+  '<img src="assets/'+r.image+'.webp" loading="lazy" alt="" width="600" height="400"><strong>'+
+  r.title+'</strong><small>'+r.time+'</small>','recipe-card','data-id="'+r.id+'"')).join('');
 function current(){return stack[stack.length-1];}
 function navigate(type,extra={}){
   if(current())current().scroll=modal.scrollTop;
@@ -119,37 +174,80 @@ function addressView(){
     button('choose-zone','<span><strong>'+z.address+'</strong><small>'+z.district+'</small><small>'+(z.time?z.time+' · Доставка '+money(z.fee)+' · Заказ от '+money(z.minimum):'За пределами зоны доставки')+'</small></span>'+(z.id===state.zone?icon('check'):''),'zone-row','data-id="'+z.id+'" aria-pressed="'+(z.id===state.zone)+'"')).join('');
 }
 function filtersView(){
-  return title('Фильтры')+'<p class="dialog-intro">Отметки о составе можно проверить по ссылке производителя в карточке товара.</p>'+Object.entries(filterNames).map(([id,label])=>'<label class="check-row"><span>'+label+'</span><input type="checkbox" data-filter="'+id+'" '+(filters[id]?'checked':'')+'></label>').join('')+
-    button('close','Показать товары ('+filteredProducts().length+')','primary-btn wide');
+  const price=filters.maxPrice===null?'':filters.maxPrice;
+  return title('Фильтры')+'<label class="budget-field" for="max-price"><span>Цена упаковки до, ₽</span><input id="max-price" type="number" inputmode="numeric" min="0" max="99999" step="1" placeholder="Любая" value="'+price+'"></label>'+
+    '<p class="dialog-intro">Сведения о составе приведены в карточках товаров.</p>'+
+    Object.entries(filterNames).map(([id,label])=>'<label class="check-row"><span>'+label+'</span><input type="checkbox" data-filter="'+id+'" '+(filters[id]?'checked':'')+'></label>').join('')+
+    button('close','Показать товары ('+filteredProducts().length+')','primary-btn wide','id="apply-filters"');
 }
 function productView(p){
   return '<img class="panel-cover detail-cover" src="assets/'+p.id+'.webp" alt=""><p class="eyebrow">'+(p.brand||categories.find(c=>c.id===p.cat).name)+'</p>'+title(p.name)+
-    '<p class="unit-big">'+packageSize(p)+' · '+unitPrice(p)+'</p><div class="detail-price"><strong class="item-price">'+money(p.price)+'</strong>'+qtyControl(p)+'</div>'+
+    '<p class="unit-big">'+packageSize(p)+' · '+unitPrice(p)+'</p>'+favoriteButton(p,true)+'<div class="detail-price"><strong class="item-price">'+money(p.price)+'</strong>'+qtyControl(p)+'</div>'+
     '<p class="'+(available(p.id)?'availability':'availability bad')+'">'+(available(p.id)?'В наличии':'Недоступно')+' · '+activeZone().address+'</p><h3>Состав</h3><p>'+p.ingredients+'</p>'+
     (p.tags?'<div class="tag-line">'+p.tags.map(tag=>'<span>'+dietLabels[tag]+'</span>').join('')+'</div>':'')+'<p class="small-note">'+p.note+'</p>'+
     (p.source?'<p style="margin-top:8px"><a class="source" href="'+p.source+'" target="_blank" rel="noopener noreferrer">Карточка производителя</a></p>':'')+
     button('cart','Перейти в корзину','ghost-btn wide');
 }
-function recipeView(v){
-  const r=recipesById.get(v.id);
-  if(!v.picks)v.picks=r.items.map(x=>available(x.choices[0])?x.choices[0]:'');
-  const selected=v.picks.map(id=>itemsById.get(id));
-  const complete=selected.every(p=>p && available(p.id));
-  const total=selected.reduce((sum,p)=>sum+(p?p.price:0),0);
-  const rows=r.items.map((g,i)=>{
-    const primary=itemsById.get(g.choices[0]),p=selected[i];
-    const pick=g.choices.length>1?'<select aria-label="'+g.label+' для рецепта" data-pick="'+i+'">'+(!p?'<option value="">Выберите замену</option>':'')+
-      g.choices.map(id=>'<option value="'+id+'" '+(p?.id===id?'selected':'')+' '+(!available(id)?'disabled':'')+'>'+itemsById.get(id).name+(!available(id)?' — нет в наличии':'')+'</option>').join('')+'</select>':
-      '<p>'+primary.name+'</p>';
-    const product=p||primary;
-    return '<div class="ingredient-row"><img src="assets/'+product.id+'.webp" alt=""><div class="ingredient-info"><strong>'+g.label+'</strong><small>Для блюда '+g.portion+'</small>'+
-      (!available(primary.id)?'<small class="bad">'+primary.name+' — нет в наличии</small>':'')+pick+
-      button('product',(p?'Упаковка '+packageSize(p)+' · '+money(p.price):'Открыть карточку продукта'),'text-btn','data-id="'+product.id+'"')+'</div></div>';
+function recipePlan(recipe,view) {
+  const byProduct=new Map();
+  let missing=false;
+  recipe.items.forEach((ingredient,index)=>{
+    if(view.atHome[index])return;
+    const product=itemsById.get(view.picks[index]);
+    if(!product || !available(product.id)){missing=true;return;}
+    const amount=ingredient.amount*view.servings/recipe.baseServings;
+    byProduct.set(product.id,(byProduct.get(product.id)||0)+amount);
+  });
+  const packs=new Map();
+  let total=0;
+  let quantity=0;
+  let overLimit=false;
+  for(const [id,amount] of byProduct){
+    const p=itemsById.get(id);
+    const count=Math.ceil(amount/p.size);
+    packs.set(id,count);
+    total+=count*p.price;
+    quantity+=count;
+    if(count+(state.cart[id]||0)>99)overLimit=true;
+  }
+  return {packs,total,quantity,missing,overLimit,canAdd:!!activeZone().time && !missing && !overLimit && quantity>0};
+}
+function recipeView(v) {
+  const recipe=recipesById.get(v.id);
+  if(!v.picks) {
+    v.servings=recipe.baseServings;
+    v.atHome=recipe.items.map(()=>false);
+    v.picks=recipe.items.map(item=>available(item.choices[0])?item.choices[0]:'');
+  }
+  const plan=recipePlan(recipe,v);
+  const controls=[1,2,4,6].map(n=>button('servings',String(n),'',
+    'data-id="'+n+'" aria-label="'+counted(n,'порция','порции','порций')+'" aria-pressed="'+(v.servings===n)+'"')).join('');
+  const rows=recipe.items.map((g,i)=>{
+    const choice=itemsById.get(v.picks[i]);
+    const primary=itemsById.get(g.choices[0]);
+    const product=choice||primary;
+    const atHome=v.atHome[i];
+    const pick=g.choices.length>1?'<select aria-label="'+g.label+' для рецепта" data-pick="'+i+'" '+(atHome?'disabled':'')+'>'+
+      (!choice?'<option value="">Выберите замену</option>':'')+g.choices.map(id=>
+        '<option value="'+id+'" '+(choice?.id===id?'selected':'')+' '+(!available(id)?'disabled':'')+'>'+itemsById.get(id).name+(!available(id)?' — нет в наличии':'')+'</option>').join('')+
+      '</select>':'<p>'+product.name+'</p>';
+    const status=!available(primary.id)&&!atHome?'<small class="bad">'+primary.name+' — нет в наличии</small>':'';
+    const amount=g.amount*v.servings/recipe.baseServings;
+    const packaging=choice && !atHome?counted(Math.ceil(amount/choice.size),'упаковка','упаковки','упаковок')+' по '+packageSize(choice):'Карточка товара';
+    return '<div class="ingredient-row '+(atHome?'is-home':'')+'"><img src="assets/'+product.id+'.webp" alt=""><div class="ingredient-info"><strong>'+g.label+'</strong><small>Для блюда '+amount+' '+g.unit+'</small>'+status+pick+
+      '<div>'+button('product',packaging,'text-btn','data-id="'+product.id+'"')+'</div><label class="have-it"><input type="checkbox" data-home="'+i+'" aria-label="Уже есть дома: '+g.label+'" '+(atHome?'checked':'')+'>Уже есть дома</label></div></div>';
   }).join('');
-  return '<img class="panel-cover" src="assets/'+r.image+'.webp" alt=""><p class="eyebrow">'+r.time+' · '+r.portions+'</p>'+title(r.title)+'<p class="dialog-intro">'+r.intro+'</p><h3>Что понадобится</h3><p class="small-note">В корзину добавляется по одной полной упаковке каждого выбранного продукта.</p>'+rows+
-    (activeZone().time?'':'<p class="message-box">Адрес вне зоны доставки. '+button('address','Выбрать адрес','text-btn')+'</p>')+
-    button('add-recipe',complete?'Добавить набор · '+money(total):'Выберите доступные продукты','primary-btn wide',!complete?'disabled':'')+
-    '<h3>Как приготовить</h3><ol class="details-steps">'+r.steps.map(s=>'<li>'+s+'</li>').join('')+'</ol>';
+  let summary=plan.quantity?counted(plan.quantity,'упаковка','упаковки','упаковок')+' в наборе. Стоимость полных упаковок — '+money(plan.total)+'.':'Все ингредиенты можно отметить в списке выше.';
+  if(v.atHome.every(Boolean))summary='Все ингредиенты уже есть дома. Можно переходить к приготовлению.';
+  if(plan.missing)summary='Выберите замену недоступному товару или отметьте, что он уже есть дома.';
+  if(plan.overLimit)summary='Для одного товара в корзине допускается до 99 упаковок.';
+  return '<img class="panel-cover" src="assets/'+recipe.image+'.webp" alt=""><p class="eyebrow">'+recipe.time+'</p>'+title(recipe.title)+
+    '<p class="dialog-intro">'+recipe.intro+'</p><div class="recipe-controls"><strong>Порции</strong><div class="portions" role="group" aria-label="Число порций">'+controls+'</div></div>'+
+    '<h3>Ингредиенты</h3>'+rows+
+    (!activeZone().time?'<div class="message-box">Адрес вне зоны доставки. '+button('address','Выбрать адрес','text-btn')+'</div>':'')+
+    '<p class="small-note pack-line" aria-live="polite">'+summary+'</p>'+
+    button('add-recipe',plan.canAdd?'Добавить набор · '+money(plan.total):'Добавить набор','primary-btn wide',plan.canAdd?'':'disabled')+
+    '<h3>Как приготовить</h3><ol class="details-steps">'+recipe.steps.map(s=>'<li>'+s+'</li>').join('')+'</ol>';
 }
 function deliverySummary(){const z=activeZone();return '<div class="delivery-summary"><strong>'+z.address+'</strong><span>'+(z.time?z.time+' · Доставка '+money(z.fee)+' · Заказ от '+money(z.minimum):'Вне зоны доставки')+'</span><br>'+button('address','Изменить адрес','text-btn')+'</div>';}
 function cartIssue(){
@@ -166,8 +264,9 @@ function totals(){
 function cartView(){
   const lines=cartLines();if(!lines.length)return title('Корзина')+'<div class="empty"><strong>Здесь пока пусто</strong><p>Выберите продукты в каталоге или добавьте набор из рецепта.</p>'+button('catalog','Открыть каталог','primary-btn')+'</div>';
   const rows=lines.map(({p,qty})=>'<div class="cart-row"><img src="assets/'+p.id+'.webp" alt=""><div class="cart-meta">'+button('product',p.name,'name-button','data-id="'+p.id+'"')+'<small>'+packageSize(p)+' · '+money(p.price)+' за упаковку</small>'+(!available(p.id)?'<small class="bad">Недоступно по этому адресу</small>':'')+'<div class="cart-qty">'+qtyControl(p)+'<strong>'+money(p.price*qty)+'</strong></div></div></div>').join('');
-  const issue=cartIssue();
-  return title('Корзина')+deliverySummary()+rows+'<div class="group-card">'+totals()+'</div>'+(issue?'<p class="message-box">'+issue+'</p>':'')+button('checkout','Перейти к оформлению','primary-btn wide',issue?'disabled':'')+button('catalog','Продолжить покупки','ghost-btn wide');
+  const issue=cartIssue(),z=activeZone();
+  const progress=z.time && subtotal()<z.minimum?'<div class="basket-progress" aria-hidden="true"><span style="width:'+Math.min(100,subtotal()/z.minimum*100)+'%"></span></div>':'';
+  return title('Корзина')+deliverySummary()+progress+rows+'<div class="group-card">'+totals()+'</div>'+(issue?'<p class="message-box">'+issue+'</p>':'')+button('checkout','Перейти к оформлению','primary-btn wide',issue?'disabled':'')+button('catalog','Продолжить покупки','ghost-btn wide');
 }
 function checkoutView(){
   const issue=cartIssue();
@@ -183,6 +282,7 @@ function renderPanel(){
   const v=current();if(!v)return;
   const views={address:addressView,filters:filtersView,product:()=>productView(itemsById.get(v.id)),recipe:()=>recipeView(v),cart:cartView,checkout:checkoutView,help:helpView,support:supportView,history:historyView,success:()=>successView(v)};
   byId('dialog-back').hidden=stack.length<2;
+  modal.classList.toggle('modal-recipe',v.type==='recipe');
   byId('panel-content').innerHTML=views[v.type]()+(!['help','support','history'].includes(v.type)?helpFoot():'');
 }
 function refresh(){
@@ -207,39 +307,72 @@ function chooseZone(id){
   for(const v of stack.filter(s=>s.type==='recipe' && s.picks))v.picks=v.picks.map(p=>p && available(p)?p:'');
   renderHome();back();
 }
-function addRecipe(){
-  const v=current(),r=recipesById.get(v.id);
-  if(!r||!v.picks||!v.picks.every((id,i)=>r.items[i].choices.includes(id)&&available(id)))return;
-  const needed={};v.picks.forEach(id=>needed[id]=(needed[id]||0)+1);
-  if(Object.entries(needed).some(([id,qty])=>(state.cart[id]||0)+qty>99)){
-    const msg=document.createElement('p');msg.className='message-box';msg.setAttribute('role','alert');msg.textContent='В корзине может быть до 99 упаковок одной позиции.';byId('panel-content').querySelector('[data-action="add-recipe"]').replaceWith(msg);return;
-  }
-  for(const [id,qty] of Object.entries(needed))state.cart[id]=(state.cart[id]||0)+qty;
-  saveState();renderHome();navigate('cart');
+function addRecipe() {
+  const v=current();
+  if(v?.type!=='recipe')return;
+  const plan=recipePlan(recipesById.get(v.id),v);
+  if(!plan.canAdd)return;
+  for(const [id,qty] of plan.packs)state.cart[id]=(state.cart[id]||0)+qty;
+  saveState();
+  renderHome();
+  navigate('cart');
+}
+function updateRecipeControl(selector) {
+  const pos=modal.scrollTop;
+  renderPanel();
+  modal.querySelector(selector)?.focus({preventScroll:true});
+  modal.scrollTop=pos;
+}
+function toggleFavorite(id) {
+  if(!itemsById.has(id))return;
+  state.favorites=isFavorite(id)?state.favorites.filter(x=>x!==id):[...state.favorites,id];
+  saveState();
+  refresh();
+  if(!modal.open)flash(isFavorite(id)?'Добавлено в избранное':'Удалено из избранного');
 }
 function recordEvent(values){
   const date=Math.max(Date.now(),(state.history[0]?.date||0)+1);
   const event={...values,date};state.history.unshift(event);state.history=state.history.slice(0,30);saveState();renderHome();
   stack.length=0;navigate('success',{event});
 }
-function resetFilters(){
-  Object.assign(filters,{category:'all',query:'',sugar:false,lactose:false,stock:false,sort:'default'});
-  byId('search').value='';byId('order').value='default';renderProducts();
+function resetFilters(scope='catalog') {
+  Object.assign(filters,defaultFilters,{scope});
+  byId('search').value='';
+  byId('order').value='default';
+  renderProducts();
+}
+function showCatalog(scope) {
+  if(modal.open)closePanel();
+  resetFilters(scope);
+  byId('catalog').scrollIntoView({block:'start'});
 }
 document.addEventListener('click',e=>{
+  if(e.target.closest('[data-browse="all"]')){resetFilters();return;}
   const btn=e.target.closest('button[data-action]');if(!btn||btn.disabled)return;
   const {action,id}=btn.dataset;
   switch(action){
     case 'close':closePanel();break;
     case 'back':back();break;
-    case 'category':filters.category=id;renderProducts();byId('categories').querySelector('[aria-pressed="true"]').focus({preventScroll:true});break;
+    case 'category':
+      filters.scope='catalog';filters.category=id;renderProducts();
+      byId('categories').querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+      byId('categories').scrollIntoView({block:'start'});break;
+    case 'breakfast':showCatalog('breakfast');break;
+    case 'show-favorites':showCatalog('favorites');break;
+    case 'all-catalog':showCatalog('catalog');break;
+    case 'favorite':toggleFavorite(id);break;
+    case 'quick-budget':filters.maxPrice=filters.maxPrice===150?null:150;renderProducts();break;
+    case 'servings':{
+      const n=Number(id);if(current()?.type!=='recipe'||![1,2,4,6].includes(n))break;
+      current().servings=n;updateRecipeControl('[data-action="servings"][data-id="'+n+'"]');break;
+    }
     case 'filters':case 'address':case 'cart':case 'help':case 'history':case 'support':navigate(action);break;
     case 'product':case 'recipe':navigate(action,{id});break;
     case 'choose-zone':chooseZone(id);break;
     case 'add':changeQty(id,1);break;
     case 'minus':changeQty(id,-1);break;
     case 'add-recipe':addRecipe();break;
-    case 'remove-filter':filters[id]=false;renderProducts();byId('filter-button').focus({preventScroll:true});break;
+    case 'remove-filter':filters[id]=id==='maxPrice'?null:false;renderProducts();byId('filter-button').focus({preventScroll:true});break;
     case 'reset':resetFilters();byId('search').focus({preventScroll:true});break;
     case 'catalog':closePanel();location.hash='catalog';byId('catalog').scrollIntoView();break;
     case 'checkout':if(!cartIssue())navigate('checkout');break;
@@ -252,16 +385,33 @@ document.addEventListener('change',e=>{
   if(el.id==='order'){filters.sort=el.value;renderProducts();}
   if(el.dataset.filter){
     filters[el.dataset.filter]=el.checked;renderProducts();
-    const btn=byId('panel-content').querySelector('[data-action="close"]');btn.textContent='Показать товары ('+filteredProducts().length+')';
+    byId('apply-filters').textContent='Показать товары ('+filteredProducts().length+')';
+  }
+  if(el.dataset.home!==undefined){
+    const i=Number(el.dataset.home);current().atHome[i]=el.checked;
+    updateRecipeControl('[data-home="'+i+'"]');
   }
   if(el.dataset.pick!==undefined){
     const v=current(),i=Number(el.dataset.pick),r=recipesById.get(v.id);
     if(!r.items[i].choices.includes(el.value)||!available(el.value))return;
-    v.picks[i]=el.value;const pos=modal.scrollTop;renderPanel();
-    modal.querySelector('[data-pick="'+i+'"]').focus({preventScroll:true});modal.scrollTop=pos;
+    v.picks[i]=el.value;updateRecipeControl('[data-pick="'+i+'"]');
   }
 });
-byId('search').addEventListener('input',e=>{filters.query=e.target.value;renderProducts();});
+document.addEventListener('input',e=>{
+  if(e.target.id!=='max-price')return;
+  const field=e.target;
+  const n=field.valueAsNumber;
+  filters.maxPrice=Number.isFinite(n)?Math.min(99999,Math.max(0,Math.floor(n))):null;
+  if(filters.maxPrice!==null && filters.maxPrice!==n)field.value=String(filters.maxPrice);
+  renderProducts();
+  byId('apply-filters').textContent='Показать товары ('+filteredProducts().length+')';
+});
+byId('search').addEventListener('input',e=>{
+  filters.scope='catalog';filters.category='all';filters.query=e.target.value;renderProducts();
+});
+byId('search-form').addEventListener('submit',e=>{
+  e.preventDefault();byId('search').blur();byId('catalog').scrollIntoView({block:'start'});
+});
 window.addEventListener('storage',e=>{
   if(e.key!==key)return;
   state=readState();

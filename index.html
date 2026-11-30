@@ -2,67 +2,79 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#fffaf7">
-  <meta name="description" content="Учебная витрина Самоката. Сравните продукты, соберите рецепт и проверьте условия доставки для демонстрационного адреса.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="Учебный магазин Самокат. Найдите продукты по своему бюджету или соберите корзину по рецепту на нужное число порций.">
   <title>Самокат — продукты и рецепты</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="preload" href="assets/rubik-bold.woff" as="font" type="font/woff" crossorigin>
-  <link rel="stylesheet" href="style.css">
-  <script defer src="data.js"></script>
-  <script defer src="app.js"></script>
+  <link rel="preload" href="assets/breakfast-basket.webp" as="image">
+  <link rel="stylesheet" href="style.css?v=2">
+  <script defer src="data.js?v=2"></script>
+  <script defer src="app.js?v=2"></script>
 </head>
 <body id="top">
   <a href="#catalog" class="skip">Перейти к каталогу</a>
-  <header class="topbar">
-    <div class="wrap header-inner">
-      <a class="brand" href="#top" aria-label="Самокат, на главную"><span class="logo-mark" aria-hidden="true"></span>самокат</a>
-      <nav class="main-nav" aria-label="Основное меню">
-        <a href="#catalog">Каталог</a><a href="#recipes">Рецепты</a><button data-action="help">Помощь</button>
-      </nav>
-      <button class="cart-btn" id="basket-button" data-action="cart"><span data-symbol="bag"></span><span>Корзина</span><span class="basket-count" id="basket-count">0</span></button>
+  <header class="topbar"><div class="wrap header-inner">
+    <a class="brand" href="#top" aria-label="Самокат, на главную"><span class="logo-mark" aria-hidden="true"></span>самокат</a>
+    <nav class="main-nav" aria-label="Основное меню"><a href="#catalog" data-browse="all">Каталог</a><a href="#recipes">Рецепты</a><button data-action="help">Помощь</button></nav>
+    <form class="header-search" id="search-form" role="search"><button type="submit" aria-label="Перейти к результатам поиска"><span data-symbol="search"></span></button><input id="search" type="search" placeholder="Найти продукт" aria-label="Поиск товаров" autocomplete="off"></form>
+    <button class="mobile-help" data-action="help" aria-label="Помощь"><span data-symbol="help"></span></button>
+    <div class="header-actions">
+      <button class="fav-nav" data-action="show-favorites" aria-label="Открыть избранное"><span data-symbol="heart"></span><span class="nav-quantity" id="favorite-count" hidden></span></button>
+      <button class="cart-btn" id="basket-button" data-action="cart"><span data-symbol="bag"></span><span>Корзина</span><strong id="cart-value">0 ₽</strong></button>
     </div>
-  </header>
+  </div></header>
   <main class="wrap">
     <div class="delivery-line" aria-label="Условия доставки для выбранного адреса">
       <button class="location-link" data-action="address"><span class="location-symbol" data-symbol="pin"></span><span id="address-short"></span><span class="chevron" data-symbol="chevron"></span></button>
-      <span class="delivery-facts" id="delivery-facts"></span>
-      <span class="demo-label">Учебная витрина</span>
+      <span class="delivery-facts" id="delivery-facts"></span><span class="demo-label">Учебная витрина</span>
     </div>
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="hero-photo" aria-hidden="true"></div>
-      <div class="hero-copy">
-        <span class="recipe-kicker"><span data-symbol="sun"></span> Рецепт дня</span>
-        <h1 id="hero-title">Сырники <br>с клубникой</h1>
-        <p>Тёплые сырники, спелая клубника и густой йогурт. Соберите продукты одним нажатием.</p>
-        <div class="hero-actions"><button class="dark-btn" data-action="recipe" data-id="syrniki-berries">Собрать завтрак</button><span class="hero-time"><span data-symbol="clock"></span>10 минут</span></div>
-      </div>
-    </section>
+    <div class="feature-grid">
+      <section class="collection-hero" aria-labelledby="hero-title">
+        <img class="basket-photo" src="assets/breakfast-basket.webp" width="1260" height="840" alt="" fetchpriority="high">
+        <div class="feature-copy"><span class="feature-label"><span data-symbol="sun"></span>Подборка на утро</span>
+          <h1 id="hero-title">Всё для<br>завтрака</h1>
+          <p>Хрустящая выпечка, молоко и свежие ягоды.</p>
+          <button class="light-btn" data-action="breakfast">Смотреть подборку</button>
+        </div>
+      </section>
+      <button class="recipe-feature" data-action="recipe" data-id="pasta" aria-label="Открыть рецепт дня: паста с томатами">
+        <img src="assets/pasta-bowl.webp" width="760" height="760" alt="">
+        <span class="recipe-feature-content"><span class="feature-label"><span data-symbol="utensils"></span>Рецепт дня</span><strong>Паста <br>с томатами</strong><span class="feature-time"><span data-symbol="clock"></span>20 минут</span><span class="recipe-link">Открыть рецепт</span></span>
+      </button>
+    </div>
+    <div id="categories" class="categories" role="group" aria-label="Категории продуктов"></div>
     <section id="catalog" class="section" aria-labelledby="catalog-title">
       <div class="catalog-heading">
-        <div class="title-line"><h2 id="catalog-title">Каталог</h2><span class="result-count" id="result-count" aria-live="polite"></span></div>
-        <label class="search-box"><span data-symbol="search"></span><input type="search" id="search" placeholder="Найти продукт" aria-label="Поиск товаров"></label>
+        <div class="title-line"><h2 id="catalog-title">Каталог продуктов</h2><span class="result-count" id="result-count" aria-live="polite"></span></div>
+        <div class="catalog-tools">
+          <button class="filter-btn" id="filter-button" data-action="filters"><span data-symbol="sliders"></span>Фильтры<span id="filter-count"></span></button>
+          <button class="filter-btn budget-short" id="budget-short" data-action="quick-budget" aria-pressed="false">До 150 ₽</button>
+          <label class="sort"><span data-symbol="sort"></span><select aria-label="Сортировка товаров" id="order"><option value="default">По умолчанию</option><option value="low">Сначала дешевле</option><option value="high">Сначала дороже</option><option value="unit">По цене за кг или л</option></select><span class="chevron" data-symbol="chevron"></span></label>
+        </div>
       </div>
-      <div id="categories" class="categories" role="group" aria-label="Категории продуктов"></div>
-      <div class="options-line">
-        <button class="filter-btn" id="filter-button" data-action="filters"><span data-symbol="sliders"></span>Фильтры<span id="filter-count"></span></button>
-        <div id="active-tags" class="active-tags"></div>
-        <label class="sort"><span data-symbol="sort"></span><select aria-label="Сортировка товаров" id="order"><option value="default">По умолчанию</option><option value="low">Сначала дешевле</option><option value="high">Сначала дороже</option><option value="unit">По цене за кг или л</option></select><span class="chevron" data-symbol="chevron"></span></label>
-      </div>
+      <div class="active-tags" id="active-tags"></div>
       <div class="products" id="products"></div>
-      <noscript>Для поиска и работы корзины включите JavaScript в браузере.</noscript>
+      <noscript>Включите JavaScript в браузере для работы каталога и корзины.</noscript>
     </section>
     <section id="recipes" class="section recipe-section" aria-labelledby="recipes-title">
-      <div class="title-line"><h2 id="recipes-title">Рецепты</h2></div>
-      <p class="section-intro">Выберите блюдо, проверьте замены и добавьте нужные упаковки в корзину.</p>
+      <div class="title-line"><h2 id="recipes-title">Что приготовить</h2></div>
+      <p class="section-intro">Выберите число порций и отметьте продукты, которые уже есть дома.</p>
       <div id="recipe-list" class="recipe-list"></div>
     </section>
   </main>
   <footer><div class="wrap footer-inner">
-    <div><a class="brand footer-brand" href="#top"><span class="logo-mark" aria-hidden="true"></span>самокат</a><p>Учебный проект. Цены и условия доставки демонстрационные.</p></div>
+    <div><a class="brand footer-brand" href="#top"><span class="logo-mark" aria-hidden="true"></span>самокат</a><p>Учебная витрина. Цены, наличие и доставка демонстрационные.</p></div>
     <div class="footer-links"><button data-action="help">Помощь</button><a href="https://samokat.ru/" target="_blank" rel="noopener noreferrer">Оригинальный сайт</a></div>
   </div></footer>
-  <dialog id="panel" aria-labelledby="dialog-title"><div class="panel-top"><button id="dialog-back" class="back-link" data-action="back" hidden><span data-symbol="back"></span>Назад</button><button class="icon-button close-dialog" data-action="close" aria-label="Закрыть окно"><span data-symbol="close"></span></button></div><div id="panel-content"></div></dialog>
+  <nav class="mobile-tabs" aria-label="Быстрая навигация">
+    <a href="#catalog" data-browse="all"><span data-symbol="grid"></span>Каталог</a><a href="#recipes"><span data-symbol="utensils"></span>Рецепты</a>
+    <button data-action="show-favorites"><span data-symbol="heart"></span>Избранное</button><button data-action="cart"><span data-symbol="bag"></span><span id="mobile-basket">Корзина</span></button>
+  </nav>
+  <dialog id="panel" aria-labelledby="dialog-title">
+    <div class="panel-top"><button id="dialog-back" class="back-link" data-action="back" hidden><span data-symbol="back"></span>Назад</button><button class="icon-button close-dialog" data-action="close" aria-label="Закрыть окно"><span data-symbol="close"></span></button></div><div id="panel-content"></div>
+  </dialog>
   <div id="notice" role="status" aria-live="polite"></div>
 </body>
 </html>
